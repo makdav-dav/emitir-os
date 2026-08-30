@@ -172,17 +172,21 @@ async function renderIsolados() {
 function cardIsolado(s) {
   const done = !!s.executado;
   const prio = s.prioridade != null ? ` <span class="badge prio">⚡ ${esc(s.prioridade)}</span>` : '';
+  const btnFoto = `<button class="btn secondary" onclick="adicionarFotoIsolado('${s.id}')" title="Anexar foto do serviço">📷 ${s.foto_servico_url ? 'Trocar foto' : 'Adicionar foto'}</button>`;
   let rodape;
   if (done) {
     rodape = `<div class="bx-done">
       ${s.data_execucao ? '<span class="meta">✅ ' + dataBR(s.data_execucao) + '</span>' : '<span class="meta">✅ executado</span>'}
       ${s.obs_execucao ? '<span class="meta">· ' + esc(s.obs_execucao) + '</span>' : ''}
+      ${s.foto_servico_url ? '<a href="' + esc(s.foto_servico_url) + '" target="_blank">foto</a>' : ''}
+      ${btnFoto}
       <button class="btn danger" onclick="baixaIsolado('${s.id}','aberto')">Reabrir</button>
     </div>`;
   } else {
     rodape = `<div class="bx-quick">
       <input id="obsi-${s.id}" class="bx-obs-quick" placeholder="observação (opcional)">
       <button class="btn" onclick="baixaIsolado('${s.id}','executado')">✓ Executado</button>
+      ${btnFoto}
     </div>`;
   }
   return `<div class="card baixa-card">
@@ -196,6 +200,26 @@ function cardIsolado(s) {
     ${rodape}
   </div>`;
 }
+/* Anexa/troca a foto do serviço num item isolado (WhatsApp), em qualquer
+   estado — abre o seletor direto e grava só a foto, preservando o resto. */
+function adicionarFotoIsolado(id) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    try {
+      showToast('Enviando foto…', 'info');
+      const url = await enviarFoto(f, 'os-serv');
+      await sbUpdate('os_solicitacoes', { id: 'eq.' + id }, { foto_servico_url: url });
+      showToast('Foto anexada.', 'success');
+      renderIsolados();
+    } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+  };
+  inp.click();
+}
+
 async function baixaIsolado(id, status) {
   try {
     const done = status === 'executado';
