@@ -82,6 +82,7 @@ function cardBaixa(it) {
       ${it.data_execucao ? '<span class="meta">✅ ' + dataBR(it.data_execucao) + '</span>' : ''}
       ${it.obs_execucao ? '<span class="meta">· ' + esc(it.obs_execucao) + '</span>' : ''}
       ${it.foto_servico_url ? '<a href="' + esc(it.foto_servico_url) + '" target="_blank">foto</a>' : ''}
+      <button class="btn secondary" onclick="adicionarFotoFechada('${it.id}')" title="Anexar foto mesmo com a OS fechada">📷 ${it.foto_servico_url ? 'Trocar foto' : 'Adicionar foto'}</button>
       <button class="btn secondary" onclick="abrirBaixa('${it.id}')">Ver / editar</button>
       <button class="btn danger" onclick="baixaRapida('${it.id}','aberto')">Reabrir</button>
     </div>`;
@@ -114,6 +115,32 @@ async function executarBaixa(id, status, opts) {
   if (status === 'executado' && opts.fotoFile) foto = await enviarFoto(opts.fotoFile, 'os-serv');
   const data = status === 'executado' ? (opts.data || hojeISO()) : null;
   await sbRpc('os_dar_baixa', { p_item: id, p_status: status, p_data: data, p_foto: foto, p_obs: opts.obs || null });
+}
+
+/* Anexa (ou troca) a foto do serviço num item JÁ executado — mesmo com a OS
+   fechada. Abre o seletor de imagem direto; mantém data e observação atuais,
+   sem reabrir o item. */
+function adicionarFotoFechada(id) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    const it = _bxItens[id] || {};
+    try {
+      showToast('Enviando foto…', 'info');
+      // status segue 'executado' (não reabre); preserva data/obs já registradas
+      await executarBaixa(id, 'executado', {
+        fotoFile: f,
+        data: it.data_execucao || hojeISO(),
+        obs: it.obs_execucao || null
+      });
+      showToast('Foto anexada.', 'success');
+      renderBaixa();
+    } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+  };
+  inp.click();
 }
 
 /* Baixa rápida direto do card (sem modal, sem foto). */
