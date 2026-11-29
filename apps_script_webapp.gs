@@ -64,6 +64,25 @@ function doPost(e) {
       return _json({ ok: false, erro: "Endereço não encontrado." });
     }
 
+    // ── ação: abrir link curto do Google Maps (maps.app.goo.gl/…) e devolver o link longo,
+    //    que traz a coordenada. O navegador não consegue seguir esse redirecionamento (CORS). ──
+    if (payload.action === "resolverLink") {
+      var u = String(payload.url || "").trim();
+      var permitido = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co|maps\.google\.[a-z.]+|www\.google\.[a-z.]+)\//i;
+      if (!permitido.test(u)) return _json({ ok: false, erro: "Link não é do Google Maps." });
+      for (var salto = 0; salto < 6; salto++) {
+        var resp = UrlFetchApp.fetch(u, { followRedirects: false, muteHttpExceptions: true });
+        var cod = resp.getResponseCode();
+        if (cod < 300 || cod >= 400) break;
+        var hs = resp.getAllHeaders();
+        var loc = hs["Location"] || hs["location"];
+        if (!loc) break;
+        u = Array.isArray(loc) ? loc[0] : loc;
+        if (!permitido.test(u)) break;
+      }
+      return _json({ ok: true, url: u });
+    }
+
     // ── ação padrão: gerar o documento ──
     var res = gerarDocDePayload(payload);
     return _json({ ok: true, url: res.url, docId: res.docId, nome: res.nome });
@@ -181,6 +200,7 @@ function gerarDocDePayload(payload) {
         ["Endereço", (temPrio ? "⚡ " : "") + item.endereco],
         ["Ponto de Referência", item.ponto_ref || "—"],
         ["Trabalho a ser realizado", item.trabalho || "—"],
+        ["Árvores (corte/poda)", item.arvores || "_____________"],
         ["Data de execução", item.data_exec || "_____________"],
         ["Observação", item.observacao || "_____________"]
       ];

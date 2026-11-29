@@ -129,6 +129,7 @@ function montarTextoWhatsapp(s) {
   L.push('📍 ' + s.endereco);
   if (s.ponto_referencia) L.push('🔖 Ref.: ' + s.ponto_referencia);
   if (s.trabalho) L.push('🪚 Serviço: ' + s.trabalho);
+  if (typeof qtdTxt === 'function' && qtdTxt(s)) L.push('🌳 Árvores: ' + qtdTxt(s));
   if (s.prioridade != null) L.push('⚡ Prioridade ' + s.prioridade);
   if (s.n_processo) L.push('📄 Processo ' + s.n_processo);
   if (s.lat != null && s.lng != null) L.push('🗺️ https://www.google.com/maps?q=' + s.lat + ',' + s.lng);
@@ -140,14 +141,15 @@ function whatsappItem(id) {
   if (s) abrirWhatsapp(s);
 }
 /* Abre o modal de WhatsApp para uma solicitação (usado no Emitir e no cadastro). */
-let _waFotoUrl = null;
+let _waFotos = [];
 function abrirWhatsapp(s) {
   if (!s) return;
-  _waFotoUrl = s.foto_ref_url || null;
+  _waFotos = fotosDe(s);
   const texto = montarTextoWhatsapp(s);
-  const fotoBloco = _waFotoUrl
-    ? `<img src="${esc(_waFotoUrl)}" style="max-width:160px;border-radius:8px;margin:2px 0 8px">
-       <div class="hint">Copie a foto e o texto e cole no grupo.</div>` : '';
+  const fotoBloco = _waFotos.length
+    ? `<div class="fotos-grid">${_waFotos.map((u, i) => `<div class="foto-th"><img src="${esc(u)}" alt="foto ${i + 1}">
+         <button type="button" class="copiar" title="Copiar esta foto" onclick="copiarFotoWA(${i})">📷 Copiar</button></div>`).join('')}</div>
+       <div class="hint">Copie cada foto e o texto e cole no grupo.</div>` : '';
   abrirModal(`
     <h2>Enviar no WhatsApp</h2>
     <p class="hint">Item isolado — não entra na OS. Edite o texto se quiser, copie e mande no grupo.</p>
@@ -155,7 +157,6 @@ function abrirWhatsapp(s) {
     <label class="field"><span>Mensagem</span>
       <textarea id="wa-text" rows="8" style="font-size:13px">${esc(texto)}</textarea></label>
     <div class="btn-row">
-      ${_waFotoUrl ? '<button class="btn secondary" onclick="copiarFotoWA()">📷 Copiar foto</button>' : ''}
       <button class="btn" onclick="copiarWA()">Copiar texto</button>
       <button class="btn secondary" onclick="abrirWhatsappWeb()">Abrir no WhatsApp</button>
       <button class="btn secondary" onclick="marcarWhatsappEnviado('${s.id}')">Marcar como enviado ✓</button>
@@ -165,13 +166,14 @@ function abrirWhatsapp(s) {
 }
 
 /* Copia a IMAGEM (não o link) para a área de transferência. */
-async function copiarFotoWA() {
+async function copiarFotoWA(i) {
   const msg = document.getElementById('wa-msg');
   const set = m => { if (msg) msg.textContent = m; };
-  if (!_waFotoUrl) return;
+  const url = _waFotos[i || 0];
+  if (!url) return;
   try {
     set('Copiando foto…');
-    const resp = await fetch(_waFotoUrl, { mode: 'cors' });
+    const resp = await fetch(url, { mode: 'cors' });
     const blob = await resp.blob();
     const bmp = await createImageBitmap(blob);
     const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
@@ -182,7 +184,7 @@ async function copiarFotoWA() {
     showToast('Foto copiada.', 'success');
   } catch (e) {
     set('Não deu para copiar automaticamente — abri a foto numa aba para você copiar.');
-    window.open(_waFotoUrl, '_blank', 'noopener');
+    window.open(url, '_blank', 'noopener');
   }
 }
 function copiarWA() {
@@ -239,6 +241,7 @@ async function agruparSelecionadas() {
     prioridade: s.prioridade, pendente: s.pendente,
     n_processo: s.n_processo, trabalho: s.trabalho, ponto_referencia: s.ponto_referencia,
     data_entrada: s.data_entrada, foto_ref_url: s.foto_ref_url || null,
+    fotos_ref: fotosDe(s), qtd_corte: s.qtd_corte, qtd_poda: s.qtd_poda,
     lat: Number(s.lat), lng: Number(s.lng)
   }));
 
@@ -355,7 +358,8 @@ async function emitirDocumento() {
         processo: p.n_processo || '', data_entrada: fmtBR(p.data_entrada), endereco: p.endereco,
         ponto_ref: p.ponto_referencia || '', trabalho: p.trabalho || '', data_exec: '',
         observacao: '', prioridade: (p.prioridade == null ? '' : p.prioridade), pendente: !!p.pendente,
-        foto_ref_url: p.foto_ref_url || ''
+        foto_ref_url: p.foto_ref_url || '',
+        arvores: qtdTxt(p)
       }))
     }));
 
@@ -397,7 +401,9 @@ async function emitirDocumento() {
       endereco: p.endereco, ponto_referencia: p.ponto_referencia || null, trabalho: p.trabalho || null,
       data_execucao: null, tipo_servico: p.tipo, prioridade: p.prioridade, pendente: !!p.pendente,
       bloco: p.nomeBloco || null, ordem: p.numero, lat: p.lat, lng: p.lng, geo_status: 'ok',
-      foto_ref_url: p.foto_ref_url || null
+      foto_ref_url: p.foto_ref_url || null,
+      fotos_ref: p.fotos_ref.length ? p.fotos_ref : null,
+      qtd_corte: p.qtd_corte ?? null, qtd_poda: p.qtd_poda ?? null
     })));
     for (let i = 0; i < itens.length; i += 200) await sbInsert('os_itens', itens.slice(i, i + 200));
 

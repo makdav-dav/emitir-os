@@ -182,7 +182,15 @@ table.data td.acoes { white-space: nowrap; text-align: right; }
 /* ── Modal ── */
 .modal { display: none; position: fixed; inset: 0; z-index: 80; background: rgba(16,42,30,.45); align-items: flex-start; justify-content: center; padding: 30px 14px; overflow-y: auto; }
 .modal.open { display: flex; }
-.modal .box { background: var(--surface); border-radius: var(--radius-lg); max-width: 560px; width: 100%; padding: 22px; box-shadow: var(--shadow-lg); }
+.modal .box { position: relative; background: var(--surface); border-radius: var(--radius-lg); max-width: 560px; width: 100%; padding: 22px; box-shadow: var(--shadow-lg); }
+.modal .box h2 { padding-right: 40px; }
+.modal-x { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); font-size: 17px; line-height: 1; cursor: pointer; color: inherit; }
+.modal-x:hover { border-color: var(--line-strong); }
+.fotos-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.foto-th { position: relative; display: block; }
+.foto-th img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; display: block; border: 1px solid var(--line); }
+.foto-th button { position: absolute; top: 3px; right: 3px; border: none; border-radius: 50%; width: 24px; height: 24px; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; font-size: 12px; line-height: 1; }
+.foto-th button.copiar { position: static; width: 100%; height: auto; border-radius: 6px; margin-top: 4px; padding: 4px; font-size: 12px; background: var(--surface-2); color: inherit; border: 1px solid var(--line); }
 .modal .box.wide { max-width: 880px; }
 .modal .box h2 { margin: 0 0 14px; font-size: 18px; }
 
@@ -226,7 +234,9 @@ table.data td.acoes { white-space: nowrap; text-align: right; }
 .bx-info { flex: 1; min-width: 0; }
 .bx-info b { display: block; }
 .bx-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
-.bx-quick { margin-top: 11px; display: flex; gap: 8px; align-items: center; }
+.bx-quick { margin-top: 11px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bx-qtd { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.bx-qtd input { width: 66px; padding: 7px 6px; }
 .bx-quick .bx-obs-quick { flex: 1; padding: 8px 10px; }
 .bx-quick .btn { padding: 8px 12px; white-space: nowrap; }
 .bx-done { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

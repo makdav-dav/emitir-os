@@ -81,6 +81,7 @@ function cardBaixa(it) {
     rodape = `<div class="bx-done">
       ${it.data_execucao ? '<span class="meta">✅ ' + dataBR(it.data_execucao) + '</span>' : ''}
       ${it.obs_execucao ? '<span class="meta">· ' + esc(it.obs_execucao) + '</span>' : ''}
+      ${qtdTxt(it) ? '<span class="meta">· 🌳 ' + qtdTxt(it) + '</span>' : ''}
       ${it.foto_servico_url ? '<a href="' + esc(it.foto_servico_url) + '" target="_blank">foto</a>' : ''}
       <button class="btn secondary" onclick="adicionarFotoFechada('${it.id}')" title="Anexar foto mesmo com a OS fechada">📷 ${it.foto_servico_url ? 'Trocar foto' : 'Adicionar foto'}</button>
       <button class="btn secondary" onclick="abrirBaixa('${it.id}')">Ver / editar</button>
@@ -89,6 +90,7 @@ function cardBaixa(it) {
   } else {
     rodape = `<div class="bx-quick">
       <input id="obsq-${it.id}" class="bx-obs-quick" placeholder="observação (opcional)">
+      ${camposQtd('bq', it.id, it, true)}
       <button class="btn" onclick="baixaRapida('${it.id}','executado')" title="marca executado hoje, sem foto">✓ Executado</button>
       <button class="btn secondary" onclick="abrirBaixa('${it.id}')" title="com foto e data">📷</button>
     </div>`;
@@ -114,7 +116,28 @@ async function executarBaixa(id, status, opts) {
   let foto = null;
   if (status === 'executado' && opts.fotoFile) foto = await enviarFoto(opts.fotoFile, 'os-serv');
   const data = status === 'executado' ? (opts.data || hojeISO()) : null;
-  await sbRpc('os_dar_baixa', { p_item: id, p_status: status, p_data: data, p_foto: foto, p_obs: opts.obs || null });
+  const args = { p_item: id, p_status: status, p_data: data, p_foto: foto, p_obs: opts.obs || null };
+  // só manda as quantidades quando informadas (a RPC mantém as atuais se vierem nulas)
+  if (opts.qtd_corte != null) args.p_qtd_corte = opts.qtd_corte;
+  if (opts.qtd_poda != null) args.p_qtd_poda = opts.qtd_poda;
+  await sbRpc('os_dar_baixa', args);
+}
+
+/* Par de campos "árvores cortadas / podadas" (prefixo + id do item). */
+function camposQtd(pref, id, r, compacto) {
+  const v = x => (x != null ? esc(x) : '');
+  if (compacto) {
+    return `<span class="bx-qtd" title="Árvores manejadas">🌳
+      <input id="${pref}c-${id}" type="number" min="0" step="1" inputmode="numeric" placeholder="corte" value="${v(r.qtd_corte)}">
+      <input id="${pref}p-${id}" type="number" min="0" step="1" inputmode="numeric" placeholder="poda" value="${v(r.qtd_poda)}"></span>`;
+  }
+  return `<div class="grid2">
+    <label class="field"><span>Árvores cortadas (qtd.)</span><input id="${pref}c-${id}" type="number" min="0" step="1" inputmode="numeric" value="${v(r.qtd_corte)}"></label>
+    <label class="field"><span>Árvores podadas (qtd.)</span><input id="${pref}p-${id}" type="number" min="0" step="1" inputmode="numeric" value="${v(r.qtd_poda)}"></label>
+  </div>`;
+}
+function lerCamposQtd(pref, id) {
+  return { qtd_corte: lerQtd(pref + 'c-' + id), qtd_poda: lerQtd(pref + 'p-' + id) };
 }
 
 /* Anexa (ou troca) a foto do serviço num item JÁ executado — mesmo com a OS
@@ -134,7 +157,8 @@ function adicionarFotoFechada(id) {
       await executarBaixa(id, 'executado', {
         fotoFile: f,
         data: it.data_execucao || hojeISO(),
-        obs: it.obs_execucao || null
+        obs: it.obs_execucao || null,
+        qtd_corte: it.qtd_corte, qtd_poda: it.qtd_poda
       });
       showToast('Foto anexada.', 'success');
       renderBaixa();
@@ -148,7 +172,7 @@ async function baixaRapida(id, status) {
   try {
     const inp = document.getElementById('obsq-' + id);
     const obs = inp ? inp.value.trim() : '';
-    await executarBaixa(id, status, { obs });
+    await executarBaixa(id, status, { obs, ...lerCamposQtd('bq', id) });
     showToast(status === 'executado' ? 'Baixa registrada.' : 'Item reaberto.', 'success');
     renderBaixa();
     if (typeof atualizarStats === 'function') atualizarStats();
@@ -179,12 +203,15 @@ function cardIsolado(s) {
       ${s.data_execucao ? '<span class="meta">✅ ' + dataBR(s.data_execucao) + '</span>' : '<span class="meta">✅ executado</span>'}
       ${s.obs_execucao ? '<span class="meta">· ' + esc(s.obs_execucao) + '</span>' : ''}
       ${s.foto_servico_url ? '<a href="' + esc(s.foto_servico_url) + '" target="_blank">foto</a>' : ''}
+      ${camposQtd('bi', s.id, s, true)}
+      <button class="btn secondary" onclick="salvarQtdIsolado('${s.id}')" title="Salvar a quantidade de árvores">Salvar qtd.</button>
       ${btnFoto}
       <button class="btn danger" onclick="baixaIsolado('${s.id}','aberto')">Reabrir</button>
     </div>`;
   } else {
     rodape = `<div class="bx-quick">
       <input id="obsi-${s.id}" class="bx-obs-quick" placeholder="observação (opcional)">
+      ${camposQtd('bi', s.id, s, true)}
       <button class="btn" onclick="baixaIsolado('${s.id}','executado')">✓ Executado</button>
       ${btnFoto}
     </div>`;
@@ -225,10 +252,18 @@ async function baixaIsolado(id, status) {
     const done = status === 'executado';
     const inp = document.getElementById('obsi-' + id);
     const patch = done
-      ? { executado: true, data_execucao: hojeISO(), obs_execucao: (inp && inp.value.trim()) || null }
+      ? { executado: true, data_execucao: hojeISO(), obs_execucao: (inp && inp.value.trim()) || null, ...lerCamposQtd('bi', id) }
       : { executado: false, data_execucao: null, obs_execucao: null };
     await sbUpdate('os_solicitacoes', { id: 'eq.' + id }, patch);
     showToast(done ? 'Baixa registrada.' : 'Item reaberto.', 'success');
+    renderIsolados();
+  } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+}
+
+async function salvarQtdIsolado(id) {
+  try {
+    await sbUpdate('os_solicitacoes', { id: 'eq.' + id }, lerCamposQtd('bi', id));
+    showToast('Quantidade salva.', 'success');
     renderIsolados();
   } catch (e) { showToast('Erro: ' + e.message, 'error'); }
 }
@@ -238,7 +273,9 @@ function abrirBaixa(id) {
   const it = _bxItens[id];
   if (!it) return;
   const exec = it.status_execucao === 'executado';
-  const refImg = it.foto_ref_url ? `<div class="hint">Referência do local:</div><img src="${esc(it.foto_ref_url)}" style="max-width:100%;border-radius:8px;margin:4px 0">` : '';
+  const refs = fotosDe(it);
+  const refImg = refs.length ? `<div class="hint">Referência do local${refs.length > 1 ? ` (${refs.length} fotos)` : ''}:</div>
+    <div class="fotos-grid">${refs.map(u => `<a class="foto-th" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="foto"></a>`).join('')}</div>` : '';
   const servImg = it.foto_servico_url ? `<div class="hint">Foto do serviço atual:</div><img src="${esc(it.foto_servico_url)}" style="max-width:100%;border-radius:8px;margin:4px 0">` : '';
   abrirModal(`
     <h2>Baixa — ${esc(it.endereco)}</h2>
@@ -248,6 +285,7 @@ function abrirBaixa(id) {
       <input type="date" id="bx-data" value="${it.data_execucao || hojeISO()}"></label>
     <label class="field"><span>Observação</span>
       <textarea id="bx-obs" rows="2" placeholder="ex.: feito parcial, faltou acesso, etc.">${esc(it.obs_execucao || '')}</textarea></label>
+    ${camposQtd('bm', it.id, it, false)}
     <label class="field"><span>Foto do serviço executado</span>
       <input type="file" id="bx-foto" accept="image/*" capture="environment" onchange="previewBxFoto(this)"></label>
     <div id="bx-foto-prev"></div>
@@ -275,7 +313,7 @@ async function marcarBaixa(id, status) {
     const obs = (document.getElementById('bx-obs') || {}).value || '';
     const data = (document.getElementById('bx-data') || {}).value || '';
     if (status === 'executado' && fInput && fInput.files[0]) msg('Enviando foto…'); else msg('Salvando…');
-    await executarBaixa(id, status, { fotoFile: fInput && fInput.files[0], data, obs: obs.trim() });
+    await executarBaixa(id, status, { fotoFile: fInput && fInput.files[0], data, obs: obs.trim(), ...lerCamposQtd('bm', id) });
     fecharModal();
     showToast(status === 'executado' ? 'Baixa registrada.' : 'Item reaberto.', 'success');
     renderBaixa();

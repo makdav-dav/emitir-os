@@ -7,8 +7,11 @@
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
 }
+/* O modal só fecha pelo X (ou pelos botões de ação): clicar fora não fecha,
+   para não perder o que já foi digitado. */
 function abrirModal(html) {
-  document.getElementById('modal-box').innerHTML = html;
+  document.getElementById('modal-box').innerHTML =
+    '<button type="button" class="modal-x" title="Fechar" aria-label="Fechar" onclick="fecharModal()">✕</button>' + html;
   document.getElementById('modal').classList.add('open');
 }
 function fecharModal() {
@@ -37,6 +40,15 @@ async function atualizarStats() {
     setN('st-abertas', abertas?.length); setN('st-emitidas', docs?.length); setN('st-itens', itens?.length);
   } catch (e) { /* silencioso */ }
 }
+/* "2 corte · 3 poda" (vazio se nada informado). */
+function qtdTxt(r) {
+  if (!r) return '';
+  const p = [];
+  if (r.qtd_corte != null) p.push(r.qtd_corte + ' corte');
+  if (r.qtd_poda != null) p.push(r.qtd_poda + ' poda');
+  return p.join(' · ');
+}
+
 function setN(id, v) { const el = document.getElementById(id); if (el) el.textContent = (v ?? '–'); }
 
 /* Tag de tipo de serviço — cor por domínio (assinatura visual). */
@@ -76,7 +88,7 @@ async function renderSolicitacoes() {
           ${semGeo ? ' <span class="badge pendente" title="sem coordenada">sem mapa</span>' : ''}</td>
         <td>${tipoTag(r.tipo_servico)}</td>
         <td class="num">${r.prioridade != null ? '<span class="badge prio">⚡ ' + esc(r.prioridade) + '</span>' : ''}</td>
-        <td>${esc(r.trabalho || '')}</td>
+        <td>${esc(r.trabalho || '')}${qtdTxt(r) ? '<div class="muted" style="font-size:12px">🌳 ' + qtdTxt(r) + '</div>' : ''}</td>
         <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
         <td class="acoes" onclick="event.stopPropagation()">
           <button class="ic-btn wa-btn" title="Enviar por WhatsApp (item isolado)" onclick="whatsappSolic('${r.id}')">📱</button>
@@ -102,13 +114,13 @@ function abrirFormSolicitacao(row) {
   const editar = !!row;
   const v = row || {};
   const opts = _tiposCache.map(t => `<option ${t === v.tipo_servico ? 'selected' : ''}>${esc(t)}</option>`).join('');
-  const fotoAtual = v.foto_ref_url
-    ? `<div class="hint">Foto atual:</div><img src="${esc(v.foto_ref_url)}" style="max-width:140px;border-radius:8px;margin:4px 0">` : '';
+  _nsFotosExist = fotosDe(v);
+  _nsFotosNovas = [];
   abrirModal(`
     <h2>${editar ? 'Editar solicitação' : 'Nova solicitação'}</h2>
-    <label class="field"><span>Endereço <span class="muted" style="font-weight:400">— sai assim na OS; a busca só move o pino, não altera este texto</span></span>
+    <label class="field"><span>Endereço <span class="muted" style="font-weight:400">— sai assim na OS; a busca só move o pino. Aceita colar link do Google Maps ou coordenada.</span></span>
       <span class="ac-wrap">
-        <input id="ns-end" autocomplete="off" value="${esc(v.endereco || '')}" placeholder="Ex.: Rua das Palmeiras, 1 – Colônia Dom Pedro  •  ou Praça da Matriz">
+        <input id="ns-end" autocomplete="off" value="${esc(v.endereco || '')}" placeholder="Rua das Palmeiras, 1 – Colônia Dom Pedro  •  link do Google Maps  •  -25.22147, -49.63262">
         <div id="ns-sug" class="ac-drop" style="display:none"></div>
       </span></label>
     <div class="sel-grid">
@@ -124,10 +136,14 @@ function abrirFormSolicitacao(row) {
           <label class="field"><span>Prioridade (opcional)</span><input id="ns-prio" type="number" min="1" value="${v.prioridade != null ? esc(v.prioridade) : ''}"></label>
           <label class="field"><span>Pendente?</span><select id="ns-pend"><option value="">Não</option><option value="1" ${v.pendente ? 'selected' : ''}>Sim</option></select></label>
         </div>
-        <label class="field"><span>Foto de referência (opcional)</span>
-          <input id="ns-foto" type="file" accept="image/*" capture="environment" onchange="previewFotoRef(this)"></label>
-        ${fotoAtual}
-        <div id="ns-foto-prev"></div>
+        <div class="grid2">
+          <label class="field"><span>Árvores a cortar (qtd.)</span><input id="ns-qcorte" type="number" min="0" step="1" inputmode="numeric" value="${v.qtd_corte != null ? esc(v.qtd_corte) : ''}"></label>
+          <label class="field"><span>Árvores a podar (qtd.)</span><input id="ns-qpoda" type="number" min="0" step="1" inputmode="numeric" value="${v.qtd_poda != null ? esc(v.qtd_poda) : ''}"></label>
+        </div>
+        <p class="hint" style="margin-top:-6px">Opcional agora — dá para preencher ou corrigir depois, aqui ou na baixa (quantidade executada).</p>
+        <label class="field"><span>Fotos de referência (opcional — pode escolher várias)</span>
+          <input id="ns-foto" type="file" accept="image/*" multiple onchange="adicionarFotosRef(this)"></label>
+        <div id="ns-foto-prev" class="fotos-grid"></div>
       </div>
       <div>
         <div id="ns-map" class="sel-map"></div>
@@ -143,7 +159,46 @@ function abrirFormSolicitacao(row) {
     <div class="btn-row"><button class="btn" id="ns-salvar" onclick="salvarSolicitacao(${editar ? `'${row.id}'` : 'null'})">${editar ? 'Salvar alterações' : 'Salvar solicitação'}</button>
       <button class="btn secondary" onclick="fecharModal()">Cancelar</button></div>`);
   document.getElementById('modal-box').classList.add('wide');
+  renderFotosRef();
   if (typeof initSeletorEndereco === 'function') setTimeout(() => initSeletorEndereco(v.lat, v.lng), 60);
+}
+
+/* ── Várias fotos de referência ──
+   fotos_ref guarda a lista; foto_ref_url segue sendo a 1ª (documento,
+   WhatsApp e miniatura da baixa continuam funcionando como antes). */
+let _nsFotosExist = [];   // URLs já gravadas (edição)
+let _nsFotosNovas = [];   // { file, url } escolhidas agora, ainda não enviadas
+
+function fotosDe(r) {
+  if (!r) return [];
+  if (Array.isArray(r.fotos_ref) && r.fotos_ref.length) return r.fotos_ref.filter(Boolean);
+  return r.foto_ref_url ? [r.foto_ref_url] : [];
+}
+
+function adicionarFotosRef(input) {
+  [...(input.files || [])].forEach(f => _nsFotosNovas.push({ file: f, url: URL.createObjectURL(f) }));
+  input.value = '';   // permite escolher de novo (inclusive a mesma foto)
+  renderFotosRef();
+}
+function removerFotoRef(tipo, i) {
+  if (tipo === 'nova') { const [f] = _nsFotosNovas.splice(i, 1); if (f) URL.revokeObjectURL(f.url); }
+  else _nsFotosExist.splice(i, 1);
+  renderFotosRef();
+}
+function renderFotosRef() {
+  const box = document.getElementById('ns-foto-prev');
+  if (!box) return;
+  const th = (src, tipo, i) => `<div class="foto-th"><img src="${esc(src)}" alt="foto">
+    <button type="button" title="Remover foto" onclick="removerFotoRef('${tipo}', ${i})">✕</button></div>`;
+  box.innerHTML = _nsFotosExist.map((u, i) => th(u, 'exist', i)).join('') +
+                  _nsFotosNovas.map((f, i) => th(f.url, 'nova', i)).join('');
+}
+
+function lerQtd(id) {
+  const raw = (document.getElementById(id) || {}).value;
+  if (raw === '' || raw == null) return null;
+  const n = Math.round(Number(raw));
+  return isNaN(n) || n < 0 ? null : n;
 }
 
 function whatsappSolic(id) {
@@ -160,12 +215,6 @@ async function excluirSolicitacao(id) {
     showToast('Solicitação excluída.', 'success');
     renderSolicitacoes(); atualizarStats();
   } catch (e) { showToast('Erro ao excluir: ' + e.message, 'error'); }
-}
-
-function previewFotoRef(input) {
-  const box = document.getElementById('ns-foto-prev');
-  const f = input.files && input.files[0];
-  box.innerHTML = f ? `<img src="${URL.createObjectURL(f)}" style="max-width:160px;border-radius:8px;margin:4px 0">` : '';
 }
 
 /* Geocodifica via Web App do Apps Script (ação server-side, Google Maps). */
@@ -203,19 +252,27 @@ async function salvarSolicitacao(id) {
     trabalho: document.getElementById('ns-trab').value.trim() || null,
     prioridade: document.getElementById('ns-prio').value ? Number(document.getElementById('ns-prio').value) : null,
     pendente: document.getElementById('ns-pend').value === '1',
-    bairro: (document.getElementById('ns-bairro').value || '').trim() || null
+    bairro: (document.getElementById('ns-bairro').value || '').trim() || null,
+    qtd_corte: lerQtd('ns-qcorte'),
+    qtd_poda: lerQtd('ns-qpoda')
   };
   if (!editar) { dados.status = 'aberta'; dados.origem = 'manual'; dados.geo_status = 'pendente'; }
 
   try {
-    const foto = document.getElementById('ns-foto').files[0];
     if (!editar && !navigator.onLine) {
       await enqueue({ tipo: 'insert', tabela: 'os_solicitacoes', dados });
       fecharModal(); showToast('Sem rede — salvo na fila (sem geocode/foto).', 'info');
       return;
     }
-    // foto de referência (só grava se enviou nova; na edição mantém a atual)
-    if (foto) { setSt('Enviando foto…'); try { dados.foto_ref_url = await enviarFoto(foto, 'os-ref'); } catch (e) { showToast('Foto falhou: ' + e.message, 'error'); } }
+    // fotos: as que já estavam (menos as removidas) + as novas enviadas agora
+    const fotos = _nsFotosExist.slice();
+    for (let i = 0; i < _nsFotosNovas.length; i++) {
+      setSt(`Enviando foto ${i + 1} de ${_nsFotosNovas.length}…`);
+      try { fotos.push(await enviarFoto(_nsFotosNovas[i].file, 'os-ref')); }
+      catch (e) { showToast(`Foto ${i + 1} falhou: ${e.message}`, 'error'); }
+    }
+    dados.fotos_ref = fotos.length ? fotos : null;
+    dados.foto_ref_url = fotos[0] || null;
     // coordenada: do pino; se faltar, tenta o geocode do Web App
     const latPin = parseFloat(document.getElementById('ns-lat').value);
     const lngPin = parseFloat(document.getElementById('ns-lng').value);
@@ -358,6 +415,3 @@ async function salvarConfig() {
     renderConfig();
   } catch (e) { showToast('Erro: ' + e.message, 'error'); }
 }
-
-/* fecha modal ao clicar fora */
-document.getElementById('modal')?.addEventListener('click', e => { if (e.target.id === 'modal') fecharModal(); });

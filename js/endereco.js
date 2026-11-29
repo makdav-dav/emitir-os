@@ -5,8 +5,10 @@
    ================================================================ */
 
 const CL_CENTRO = { lat: -25.4589, lng: -49.5310 };
-// bbox do município de Campo Largo (aprox): [lngMin, latMin, lngMax, latMax]
-const CL_BBOX = { lngMin: -49.78, latMin: -25.72, lngMax: -49.33, latMax: -25.30 };
+// bbox do município de Campo Largo (aprox., com folga): [lngMin, latMin, lngMax, latMax]
+// O município vai bem ao norte (Três Córregos/Bateias, lat ~ -25.05); a caixa antiga
+// parava em -25.30 e marcava esses pontos como "fora de Campo Largo".
+const CL_BBOX = { lngMin: -49.85, latMin: -25.72, lngMax: -49.33, latMax: -25.00 };
 function dentroCampoLargo(lat, lng) {
   return lat >= CL_BBOX.latMin && lat <= CL_BBOX.latMax && lng >= CL_BBOX.lngMin && lng <= CL_BBOX.lngMax;
 }
@@ -114,6 +116,8 @@ function initSeletorEndereco(initLat, initLng) {
   inp.addEventListener('input', debounce(async () => {
     const q = inp.value.trim();
     if (q.length < 3) { drop.style.display = 'none'; return; }
+    // coordenada ou link do Google Maps colado: posiciona o pino direto
+    if (pareceCoordOuLink(q)) { drop.style.display = 'none'; await aplicarColado(q); return; }
     drop.innerHTML = '<div class="ac-item muted">buscando…</div>'; drop.style.display = 'block';
     const res = await buscarEnderecos(q);
     if (!res.length) { drop.innerHTML = '<div class="ac-item muted">nenhum endereço em Campo Largo — arraste o pino no mapa</div>'; return; }
@@ -122,6 +126,92 @@ function initSeletorEndereco(initLat, initLng) {
     _sugAtual = res;
   }, 450));
   inp.addEventListener('blur', () => setTimeout(() => { drop.style.display = 'none'; }, 200));
+}
+
+/* ── Coordenada / link do Google Maps colado no campo de endereço ──
+   Aceita: "-25.22147, -49.63262" · "25°13'17.3"S 49°37'57.4"W" ·
+   links longos (…/@-25.2,-49.6,17z · ?q=-25.2,-49.6 · !3d-25.2!4d-49.6) ·
+   links curtos (maps.app.goo.gl/…) — estes via Web App, que segue o redirecionamento. */
+const RE_PAR = /(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)/;
+
+function _coordValida(lat, lng) {
+  return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+}
+
+function _dms(txt) {
+  const re = /(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*([\d.]+)\s*(?:["″]|'')?\s*([NSns])[\s,;]+(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*([\d.]+)\s*(?:["″]|'')?\s*([EWOLewol])/;
+  const m = txt.match(re);
+  if (!m) return null;
+  const conv = (g, mi, s) => +g + (+mi) / 60 + (+s) / 3600;
+  let lat = conv(m[1], m[2], m[3]), lng = conv(m[5], m[6], m[7]);
+  if (/[Ss]/.test(m[4])) lat = -lat;
+  if (/[WwOo]/.test(m[8])) lng = -lng;
+  return _coordValida(lat, lng) ? { lat, lng } : null;
+}
+
+/* Extrai {lat,lng} de um texto/link; null se não achar. */
+function extrairCoordenada(texto) {
+  let t = String(texto || '').trim();
+  if (!t) return null;
+  try { t = decodeURIComponent(t); } catch (e) {}
+  const tenta = (a, b) => { const lat = parseFloat(a), lng = parseFloat(b); return _coordValida(lat, lng) ? { lat, lng } : null; };
+  let m;
+  // pino exato do lugar (vem antes do @, que é só o centro da tela)
+  if ((m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/))) return tenta(m[1], m[2]);
+  if ((m = t.match(/\/(?:place|search|dir)\/(-?\d+\.\d+)\s*,\s*\+?(-?\d+\.\d+)/))) return tenta(m[1], m[2]);
+  if ((m = t.match(/[?&](?:q|query|ll|destination|daddr|center)=(?:loc:)?\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/))) return tenta(m[1], m[2]);
+  if ((m = t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/))) return tenta(m[1], m[2]);
+  const d = _dms(t); if (d) return d;
+  // par solto: só quando o texto é basicamente a coordenada (não um endereço com números)
+  if ((m = t.match(new RegExp('^\\s*' + RE_PAR.source + '\\s*$')))) return tenta(m[1], m[2]);
+  if (/^https?:\/\//i.test(t) && (m = t.match(RE_PAR))) return tenta(m[1], m[2]);
+  return null;
+}
+
+function _linkCurtoMaps(t) { return /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)\//i.test(t); }
+
+function pareceCoordOuLink(t) {
+  return !!extrairCoordenada(t) || _linkCurtoMaps(t) || /^https?:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(t);
+}
+
+/* Link curto não tem a coordenada no texto: o Web App (Apps Script) segue o
+   redirecionamento e devolve o link longo. O navegador não consegue (CORS). */
+async function resolverLinkCurto(url) {
+  try {
+    const cfg = await cfgMap();
+    const wa = (cfg.OS_WEBAPP_URL || '').trim();
+    if (!wa) return null;
+    const r = await fetch(wa, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'resolverLink', token: cfg.OS_WEBAPP_TOKEN || '', url })
+    });
+    const out = await r.json();
+    return out && out.ok ? out.url : null;
+  } catch (e) { return null; }
+}
+
+async function aplicarColado(texto) {
+  const inp = document.getElementById('ns-end');
+  const coordEl = document.getElementById('ns-coord');
+  let c = extrairCoordenada(texto);
+  if (!c && _linkCurtoMaps(texto)) {
+    coordEl.textContent = 'Abrindo o link do Google Maps…';
+    const longo = await resolverLinkCurto(texto);
+    if (longo) c = extrairCoordenada(longo);
+  }
+  if (!c) {
+    coordEl.textContent = '⚠️ Não achei a coordenada nesse link. No Google Maps, toque no ponto e copie os números (ex.: -25.22147, -49.63262), ou arraste o pino.';
+    return;
+  }
+  aplicarCoord(c.lat, c.lng, true);
+  // o texto era só o link/coordenada: troca por um endereço legível (o usuário pode editar)
+  const g = await reverseGeo(c.lat, c.lng);
+  if (inp && inp.value.trim() === texto.trim()) {
+    inp.value = (g && g.label) ? g.label : `Coordenada ${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`;
+  }
+  renderDetect(g && g.label);
+  if (g && g.bairro) setNsBairro(g.bairro);
+  showToast('Ponto marcado pela coordenada. Confira o endereço e ajuste o texto se precisar.', 'success');
 }
 
 let _sugAtual = [];
