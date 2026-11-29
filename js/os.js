@@ -98,7 +98,7 @@ async function renderSolicitacoes() {
         <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
         <td class="acoes" onclick="event.stopPropagation()">
           <button class="ic-btn wa-btn" title="Enviar por WhatsApp (item isolado)" onclick="whatsappSolic('${r.id}')">📱</button>
-          <button class="ic-btn" title="Gerar PDF do item isolado (para a empresa de corte e poda)" onclick="pdfSolic('${r.id}')">📄</button>
+          <button class="ic-btn" title="Gerar PDF do item isolado (para a empresa de corte e poda)" onclick="pdfSolic('${r.id}')"><span class="pdf-tag">PDF</span></button>
           <button class="ic-btn" title="Editar" onclick="abrirEditarSolicitacao('${r.id}')">✏️</button>
           <button class="ic-btn" title="Excluir" onclick="excluirSolicitacao('${r.id}')">🗑️</button>
         </td>
