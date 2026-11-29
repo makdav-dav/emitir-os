@@ -90,6 +90,7 @@ async function renderSolicitacoes() {
         <td>${esc(r.n_processo || '—')}</td>
         <td><span class="cel-end">${esc(r.endereco)}</span>
           ${r.pendente ? ' <span class="badge pendente">pendente</span>' : ''}
+          ${r.reapresentacoes > 0 ? ` <span class="badge prio" title="Devolvida da baixa para reapresentar">↩ reapresentada${r.reapresentacoes > 1 ? ' ' + esc(r.reapresentacoes) + 'x' : ''}</span>` : ''}
           ${semGeo ? ' <span class="badge pendente" title="sem coordenada">sem mapa</span>' : ''}</td>
         <td>${tipoTag(r.tipo_servico)}</td>
         <td class="num">${r.prioridade != null ? '<span class="badge prio">⚡ ' + esc(r.prioridade) + '</span>' : ''}</td>
@@ -97,6 +98,7 @@ async function renderSolicitacoes() {
         <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
         <td class="acoes" onclick="event.stopPropagation()">
           <button class="ic-btn wa-btn" title="Enviar por WhatsApp (item isolado)" onclick="whatsappSolic('${r.id}')">📱</button>
+          <button class="ic-btn" title="Gerar PDF do item isolado (para a empresa de corte e poda)" onclick="pdfSolic('${r.id}')">📄</button>
           <button class="ic-btn" title="Editar" onclick="abrirEditarSolicitacao('${r.id}')">✏️</button>
           <button class="ic-btn" title="Excluir" onclick="excluirSolicitacao('${r.id}')">🗑️</button>
         </td>
@@ -231,6 +233,10 @@ function lerQtd(id) {
 function whatsappSolic(id) {
   const s = _solicCache[id];
   if (s && typeof abrirWhatsapp === 'function') abrirWhatsapp(s);
+}
+function pdfSolic(id) {
+  const s = _solicCache[id];
+  if (s && typeof gerarPdfIsolado === 'function') gerarPdfIsolado(s);
 }
 
 async function excluirSolicitacao(id) {

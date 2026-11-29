@@ -31,7 +31,8 @@ async function renderPainel() {
       sbSelect('os_documentos', 'select=id'),
       sbSelect('os_solicitacoes', 'select=executado,qtd_corte,qtd_poda&status=eq.whatsapp&limit=5000')
     ]);
-    const its = itens || [];
+    // itens devolvidos saíram da OS (voltaram para Solicitações): não entram na conta
+    const its = (itens || []).filter(i => i.status_execucao !== 'devolvido');
     const total = its.length;
     const exec = its.filter(i => i.status_execucao === 'executado').length;
     const taxa = total ? Math.round(exec / total * 100) : 0;

@@ -76,8 +76,13 @@ function cardBaixa(it) {
   const prio = it.prioridade != null ? ` <span class="badge prio">⚡ ${esc(it.prioridade)}</span>` : '';
 
   // linha inferior: baixa rápida (aberto) ou resumo (executado)
+  const devolvido = it.status_execucao === 'devolvido';
   let rodape;
-  if (exec) {
+  if (devolvido) {
+    rodape = `<div class="bx-done">
+      <span class="meta">↩ ${esc(it.obs_execucao || 'Devolvido para a próxima OS')} — já voltou para Solicitações.</span>
+    </div>`;
+  } else if (exec) {
     rodape = `<div class="bx-done">
       ${it.data_execucao ? '<span class="meta">✅ ' + dataBR(it.data_execucao) + '</span>' : ''}
       ${it.obs_execucao ? '<span class="meta">· ' + esc(it.obs_execucao) + '</span>' : ''}
@@ -93,6 +98,7 @@ function cardBaixa(it) {
       ${camposQtd('bq', it.id, it, true)}
       <button class="btn" onclick="baixaRapida('${it.id}','executado')" title="marca executado hoje, sem foto">✓ Executado</button>
       <button class="btn secondary" onclick="abrirBaixa('${it.id}')" title="com foto e data">📷</button>
+      <button class="btn secondary" onclick="abrirDevolver('${it.id}')" title="Não deu para fazer: volta para Solicitações e entra na próxima OS">↩ Devolver</button>
     </div>`;
   }
 
@@ -104,7 +110,7 @@ function cardBaixa(it) {
         <div class="meta">${esc(it.tipo_servico || '')}${numero ? ' · OS ' + esc(numero) : ''}</div>
         ${it.ponto_referencia ? '<div class="meta">Ref: ' + esc(it.ponto_referencia) + '</div>' : ''}
       </div>
-      <span class="badge ${exec ? 'emitida' : 'aberta'}">${exec ? '✅ executado' : 'em aberto'}</span>
+      <span class="badge ${exec ? 'emitida' : devolvido ? 'pendente' : 'aberta'}">${exec ? '✅ executado' : devolvido ? '↩ devolvido' : 'em aberto'}</span>
     </div>
     ${rodape}
   </div>`;
@@ -182,6 +188,47 @@ async function baixaRapida(id, status) {
   } catch (e) { showToast('Erro: ' + e.message, 'error'); }
 }
 
+/* ── Devolver: não deu para executar a tempo → volta para Solicitações
+   e é reapresentado na próxima OS. iso = item isolado (WhatsApp). ── */
+function abrirDevolver(id, iso) {
+  const r = iso ? _bxIso[id] : _bxItens[id];
+  if (!r) return;
+  abrirModal(`
+    <h2>Devolver para a próxima OS</h2>
+    <p><b>${esc(r.endereco)}</b></p>
+    <p class="hint">${iso ? 'O item isolado' : 'O item sai desta OS (não conta como executado nem segura a OS em aberto) e a solicitação'} volta para <b>Solicitações</b>, pronta para entrar na próxima OS.</p>
+    <label class="field"><span>Motivo (opcional)</span>
+      <input id="dv-motivo" placeholder="ex.: não deu tempo, chuva, sem acesso ao local"></label>
+    <div class="btn-row">
+      <button class="btn" id="dv-ok" onclick="confirmarDevolver('${id}', ${iso ? 'true' : 'false'})">↩ Devolver</button>
+      <button class="btn secondary" onclick="fecharModal()">Cancelar</button>
+    </div>`);
+}
+async function confirmarDevolver(id, iso) {
+  const btn = document.getElementById('dv-ok');
+  if (btn) btn.disabled = true;
+  const motivo = ((document.getElementById('dv-motivo') || {}).value || '').trim();
+  try {
+    if (iso) {
+      const s = _bxIso[id] || {};
+      await sbUpdate('os_solicitacoes', { id: 'eq.' + id }, {
+        status: 'aberta', executado: false, data_execucao: null,
+        obs_execucao: motivo ? 'Devolvido: ' + motivo : null,
+        reapresentacoes: (Number(s.reapresentacoes) || 0) + 1
+      });
+    } else {
+      await sbRpc('os_devolver_item', { p_item: id, p_motivo: motivo || null });
+    }
+    fecharModal();
+    showToast('Devolvido — já está em Solicitações para a próxima OS.', 'success');
+    renderBaixa();
+    if (typeof atualizarStats === 'function') atualizarStats();
+  } catch (e) {
+    showToast('Erro: ' + e.message, 'error');
+    if (btn) btn.disabled = false;
+  }
+}
+
 /* ── Itens isolados (enviados por WhatsApp, fora da OS) ── */
 let _bxIso = {};
 async function renderIsolados() {
@@ -217,6 +264,7 @@ function cardIsolado(s) {
       ${camposQtd('bi', s.id, s, true)}
       <button class="btn" onclick="baixaIsolado('${s.id}','executado')">✓ Executado</button>
       ${btnFoto}
+      <button class="btn secondary" onclick="abrirDevolver('${s.id}', true)" title="Não deu para fazer: volta para Solicitações e entra na próxima OS">↩ Devolver</button>
     </div>`;
   }
   return `<div class="card baixa-card">
