@@ -124,16 +124,19 @@ async function executarBaixa(id, status, opts) {
 }
 
 /* Par de campos "árvores cortadas / podadas" (prefixo + id do item). */
+/* Respeita o manejo marcado na solicitação: "só corte" não pede poda e vice-versa. */
 function camposQtd(pref, id, r, compacto) {
   const v = x => (x != null ? esc(x) : '');
+  const temC = r.manejo !== 'poda', temP = r.manejo !== 'corte';
+  const rot = (typeof MANEJO_ROT !== 'undefined' && MANEJO_ROT[r.manejo]) ? MANEJO_ROT[r.manejo] + ' · ' : '';
   if (compacto) {
-    return `<span class="bx-qtd" title="Árvores manejadas">🌳
-      <input id="${pref}c-${id}" type="number" min="0" step="1" inputmode="numeric" placeholder="corte" value="${v(r.qtd_corte)}">
-      <input id="${pref}p-${id}" type="number" min="0" step="1" inputmode="numeric" placeholder="poda" value="${v(r.qtd_poda)}"></span>`;
+    return `<span class="bx-qtd" title="${esc(rot)}Árvores manejadas">🌳
+      ${temC ? `<input id="${pref}c-${id}" type="number" min="0" step="1" inputmode="numeric" placeholder="corte" value="${v(r.qtd_corte)}">` : ''}
+      ${temP ? `<input id="${pref}p-${id}" type="number" min="0" step="1" inputmode="numeric" placeholder="poda" value="${v(r.qtd_poda)}">` : ''}</span>`;
   }
   return `<div class="grid2">
-    <label class="field"><span>Árvores cortadas (qtd.)</span><input id="${pref}c-${id}" type="number" min="0" step="1" inputmode="numeric" value="${v(r.qtd_corte)}"></label>
-    <label class="field"><span>Árvores podadas (qtd.)</span><input id="${pref}p-${id}" type="number" min="0" step="1" inputmode="numeric" value="${v(r.qtd_poda)}"></label>
+    ${temC ? `<label class="field"><span>Árvores cortadas (qtd.)</span><input id="${pref}c-${id}" type="number" min="0" step="1" inputmode="numeric" value="${v(r.qtd_corte)}"></label>` : ''}
+    ${temP ? `<label class="field"><span>Árvores podadas (qtd.)</span><input id="${pref}p-${id}" type="number" min="0" step="1" inputmode="numeric" value="${v(r.qtd_poda)}"></label>` : ''}
   </div>`;
 }
 function lerCamposQtd(pref, id) {

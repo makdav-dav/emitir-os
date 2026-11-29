@@ -25,10 +25,11 @@ async function renderPainel() {
   if (!sessionValida()) { box.innerHTML = '<p class="muted">Conecte-se para ver o painel.</p>'; return; }
   box.innerHTML = '<p class="muted">Carregando…</p>';
   try {
-    const [itens, abertas, docs] = await Promise.all([
-      sbSelect('os_itens', 'select=tipo_servico,status_execucao,data_entrada,bairro,lat,lng&limit=5000'),
+    const [itens, abertas, docs, isolados] = await Promise.all([
+      sbSelect('os_itens', 'select=tipo_servico,status_execucao,data_entrada,bairro,lat,lng,qtd_corte,qtd_poda&limit=5000'),
       sbSelect('os_solicitacoes', 'select=id&status=eq.aberta&arquivado=not.is.true'),
-      sbSelect('os_documentos', 'select=id')
+      sbSelect('os_documentos', 'select=id'),
+      sbSelect('os_solicitacoes', 'select=executado,qtd_corte,qtd_poda&status=eq.whatsapp&limit=5000')
     ]);
     const its = itens || [];
     const total = its.length;
@@ -41,12 +42,24 @@ async function renderPainel() {
       .sort((a, b) => a.k.localeCompare(b.k)).slice(-12);
     const semBairro = its.filter(i => !i.bairro && i.lat != null).length;
 
+    // Árvores: executadas (itens de OS + isolados do WhatsApp) e previstas em aberto
+    const arv = { corte: 0, poda: 0, prevCorte: 0, prevPoda: 0 };
+    const somaArv = (r, feito) => {
+      const c = Number(r.qtd_corte) || 0, p = Number(r.qtd_poda) || 0;
+      if (feito) { arv.corte += c; arv.poda += p; } else { arv.prevCorte += c; arv.prevPoda += p; }
+    };
+    its.forEach(i => somaArv(i, i.status_execucao === 'executado'));
+    (isolados || []).forEach(s => somaArv(s, !!s.executado));
+    const prevTxt = n => n ? `<div class="sub">+${n} prevista(s) em aberto</div>` : '';
+
     box.innerHTML = `
       <div class="stats">
         <div class="stat"><div class="n">${(abertas || []).length}</div><div class="l">Solicitações abertas</div></div>
         <div class="stat"><div class="n">${(docs || []).length}</div><div class="l">OS emitidas</div></div>
         <div class="stat"><div class="n">${total}</div><div class="l">Serviços (itens)</div></div>
         <div class="stat"><div class="n">${taxa}%</div><div class="l">Executados</div></div>
+        <div class="stat"><div class="n">${arv.corte}</div><div class="l">🌳 Árvores cortadas</div>${prevTxt(arv.prevCorte)}</div>
+        <div class="stat"><div class="n">${arv.poda}</div><div class="l">🌳 Árvores podadas</div>${prevTxt(arv.prevPoda)}</div>
       </div>
 
       <div class="pn-grid">

@@ -112,6 +112,15 @@ h1.page-title { font-size: 24px; margin: 0 0 4px; font-weight: 800; }
 .stat::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--primary); opacity: .8; }
 .stat .n { font-family: var(--font-display); font-size: 27px; font-weight: 800; color: var(--forest-800); line-height: 1.1; }
 .stat .l { font-size: 12px; color: var(--ink-soft); }
+.stat .sub { font-size: 11px; color: var(--ink-soft); margin-top: 4px; }
+
+/* ── Marcação em segmentos (ex.: manejo corte/poda) ── */
+.seg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.seg-op { cursor: pointer; }
+.seg-op input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-op span { display: inline-block; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; }
+.seg-op input:checked + span { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.seg-op input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* ── Formulários ── */
 label.field { display: block; margin-bottom: 13px; font-size: 13px; color: var(--ink-soft); }

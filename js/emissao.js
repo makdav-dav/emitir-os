@@ -241,7 +241,7 @@ async function agruparSelecionadas() {
     prioridade: s.prioridade, pendente: s.pendente,
     n_processo: s.n_processo, trabalho: s.trabalho, ponto_referencia: s.ponto_referencia,
     data_entrada: s.data_entrada, foto_ref_url: s.foto_ref_url || null,
-    fotos_ref: fotosDe(s), qtd_corte: s.qtd_corte, qtd_poda: s.qtd_poda,
+    fotos_ref: fotosDe(s), qtd_corte: s.qtd_corte, qtd_poda: s.qtd_poda, manejo: s.manejo || null,
     lat: Number(s.lat), lng: Number(s.lng)
   }));
 
@@ -403,7 +403,7 @@ async function emitirDocumento() {
       bloco: p.nomeBloco || null, ordem: p.numero, lat: p.lat, lng: p.lng, geo_status: 'ok',
       foto_ref_url: p.foto_ref_url || null,
       fotos_ref: p.fotos_ref.length ? p.fotos_ref : null,
-      qtd_corte: p.qtd_corte ?? null, qtd_poda: p.qtd_poda ?? null
+      qtd_corte: p.qtd_corte ?? null, qtd_poda: p.qtd_poda ?? null, manejo: p.manejo || null
     })));
     for (let i = 0; i < itens.length; i += 200) await sbInsert('os_itens', itens.slice(i, i + 200));
 

@@ -40,13 +40,18 @@ async function atualizarStats() {
     setN('st-abertas', abertas?.length); setN('st-emitidas', docs?.length); setN('st-itens', itens?.length);
   } catch (e) { /* silencioso */ }
 }
-/* "2 corte · 3 poda" (vazio se nada informado). */
+/* Manejo de Poda/Corte: o que será feito nas árvores. */
+const MANEJO_ROT = { ambos: 'Corte e poda', corte: 'Só corte', poda: 'Só poda' };
+
+/* "Só corte — 2 corte" / "2 corte · 3 poda" (vazio se nada informado). */
 function qtdTxt(r) {
   if (!r) return '';
   const p = [];
-  if (r.qtd_corte != null) p.push(r.qtd_corte + ' corte');
-  if (r.qtd_poda != null) p.push(r.qtd_poda + ' poda');
-  return p.join(' · ');
+  if (r.qtd_corte != null && r.manejo !== 'poda') p.push(r.qtd_corte + ' corte');
+  if (r.qtd_poda != null && r.manejo !== 'corte') p.push(r.qtd_poda + ' poda');
+  const q = p.join(' · ');
+  const m = MANEJO_ROT[r.manejo] || '';
+  return m && q ? m + ' — ' + q : (m || q);
 }
 
 function setN(id, v) { const el = document.getElementById(id); if (el) el.textContent = (v ?? '–'); }
@@ -127,7 +132,7 @@ function abrirFormSolicitacao(row) {
       <div>
         <label class="field"><span>N° de processo</span><input id="ns-proc" value="${esc(v.n_processo || '')}" placeholder="00000/2026"></label>
         <div class="grid2">
-          <label class="field"><span>Tipo de serviço</span><select id="ns-tipo">${opts}</select></label>
+          <label class="field"><span>Tipo de serviço</span><select id="ns-tipo" onchange="atualizarManejoUI()">${opts}</select></label>
           <label class="field"><span>Data de entrada</span><input id="ns-data" type="date" value="${esc(v.data_entrada || '')}"></label>
         </div>
         <label class="field"><span>Ponto de referência</span><input id="ns-ref" value="${esc(v.ponto_referencia || '')}"></label>
@@ -136,9 +141,13 @@ function abrirFormSolicitacao(row) {
           <label class="field"><span>Prioridade (opcional)</span><input id="ns-prio" type="number" min="1" value="${v.prioridade != null ? esc(v.prioridade) : ''}"></label>
           <label class="field"><span>Pendente?</span><select id="ns-pend"><option value="">Não</option><option value="1" ${v.pendente ? 'selected' : ''}>Sim</option></select></label>
         </div>
+        <div class="field" id="ns-manejo-box" style="display:none"><span>O que será feito nas árvores?</span>
+          <div class="seg" role="radiogroup">
+            ${Object.entries(MANEJO_ROT).map(([k, rot]) => `<label class="seg-op"><input type="radio" name="ns-manejo" value="${k}" ${v.manejo === k ? 'checked' : ''} onchange="atualizarManejoUI()"><span>${rot}</span></label>`).join('')}
+          </div></div>
         <div class="grid2">
-          <label class="field"><span>Árvores a cortar (qtd.)</span><input id="ns-qcorte" type="number" min="0" step="1" inputmode="numeric" value="${v.qtd_corte != null ? esc(v.qtd_corte) : ''}"></label>
-          <label class="field"><span>Árvores a podar (qtd.)</span><input id="ns-qpoda" type="number" min="0" step="1" inputmode="numeric" value="${v.qtd_poda != null ? esc(v.qtd_poda) : ''}"></label>
+          <label class="field" id="ns-qcorte-f"><span>Árvores a cortar (qtd.)</span><input id="ns-qcorte" type="number" min="0" step="1" inputmode="numeric" value="${v.qtd_corte != null ? esc(v.qtd_corte) : ''}"></label>
+          <label class="field" id="ns-qpoda-f"><span>Árvores a podar (qtd.)</span><input id="ns-qpoda" type="number" min="0" step="1" inputmode="numeric" value="${v.qtd_poda != null ? esc(v.qtd_poda) : ''}"></label>
         </div>
         <p class="hint" style="margin-top:-6px">Opcional agora — dá para preencher ou corrigir depois, aqui ou na baixa (quantidade executada).</p>
         <label class="field"><span>Fotos de referência (opcional — pode escolher várias)</span>
@@ -159,6 +168,7 @@ function abrirFormSolicitacao(row) {
     <div class="btn-row"><button class="btn" id="ns-salvar" onclick="salvarSolicitacao(${editar ? `'${row.id}'` : 'null'})">${editar ? 'Salvar alterações' : 'Salvar solicitação'}</button>
       <button class="btn secondary" onclick="fecharModal()">Cancelar</button></div>`);
   document.getElementById('modal-box').classList.add('wide');
+  atualizarManejoUI();
   renderFotosRef();
   if (typeof initSeletorEndereco === 'function') setTimeout(() => initSeletorEndereco(v.lat, v.lng), 60);
 }
@@ -192,6 +202,23 @@ function renderFotosRef() {
     <button type="button" title="Remover foto" onclick="removerFotoRef('${tipo}', ${i})">✕</button></div>`;
   box.innerHTML = _nsFotosExist.map((u, i) => th(u, 'exist', i)).join('') +
                   _nsFotosNovas.map((f, i) => th(f.url, 'nova', i)).join('');
+}
+
+/* Manejo escolhido no formulário ('ambos' | 'corte' | 'poda' | null).
+   Só vale para Poda/Corte. */
+function lerManejo() {
+  if ((document.getElementById('ns-tipo') || {}).value !== 'Poda/Corte') return null;
+  const r = document.querySelector('input[name="ns-manejo"]:checked');
+  return r ? r.value : null;
+}
+/* Mostra a marcação só em Poda/Corte e esconde a quantidade que não se aplica. */
+function atualizarManejoUI() {
+  const box = document.getElementById('ns-manejo-box');
+  if (!box) return;
+  box.style.display = (document.getElementById('ns-tipo').value === 'Poda/Corte') ? '' : 'none';
+  const m = lerManejo();
+  document.getElementById('ns-qcorte-f').style.display = m === 'poda' ? 'none' : '';
+  document.getElementById('ns-qpoda-f').style.display = m === 'corte' ? 'none' : '';
 }
 
 function lerQtd(id) {
@@ -253,9 +280,13 @@ async function salvarSolicitacao(id) {
     prioridade: document.getElementById('ns-prio').value ? Number(document.getElementById('ns-prio').value) : null,
     pendente: document.getElementById('ns-pend').value === '1',
     bairro: (document.getElementById('ns-bairro').value || '').trim() || null,
+    manejo: lerManejo(),
     qtd_corte: lerQtd('ns-qcorte'),
     qtd_poda: lerQtd('ns-qpoda')
   };
+  // a quantidade que não se aplica ao manejo marcado não é gravada
+  if (dados.manejo === 'corte') dados.qtd_poda = null;
+  if (dados.manejo === 'poda') dados.qtd_corte = null;
   if (!editar) { dados.status = 'aberta'; dados.origem = 'manual'; dados.geo_status = 'pendente'; }
 
   try {
